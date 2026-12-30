@@ -58,12 +58,17 @@ def connection_providers() -> list[ConnectionProvider]:
         resolve_databricks_credential,
     )
     from omnigent.server.github_app_client import GitHubAppClient
+    from omnigent.server.gitlab_app_client import GitLabClient
     from omnigent.server.github_identity import resolve_github_credential
+    from omnigent.server.gitlab_identity import resolve_gitlab_credential
     from omnigent.server.routes.connections_databricks import (
         create_connections_databricks_router,
     )
     from omnigent.server.routes.connections_github import (
         create_connections_github_router,
+    )
+    from omnigent.server.routes.connections_gitlab import (
+        create_connections_gitlab_router,
     )
 
     return [
@@ -72,6 +77,12 @@ def connection_providers() -> list[ConnectionProvider]:
             client_factory=GitHubAppClient,
             router_factory=create_connections_github_router,
             credential_resolver=resolve_github_credential,
+        ),
+        ConnectionProvider(
+            name="gitlab",
+            client_factory=GitLabClient,
+            router_factory=create_connections_gitlab_router,
+            credential_resolver=resolve_gitlab_credential,
         ),
         ConnectionProvider(
             name="databricks",
