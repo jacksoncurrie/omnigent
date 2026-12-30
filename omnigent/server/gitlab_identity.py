@@ -23,5 +23,7 @@ async def resolve_gitlab_credential(
         "username": "oauth2",
         "token": connection.access_token,
         "login": connection.gitlab_username,
+        "name": connection.gitlab_name,
+        "email": connection.gitlab_email,
         "host": host,
     }

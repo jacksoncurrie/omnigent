@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -65,7 +66,41 @@ def configure_host_gitlab(server_url: str, host_id: str) -> bool:
     host = str(data.get("host") or "").strip()
     if host:
         os.environ["GITLAB_HOST"] = host
+        name = str(data.get("name") or data.get("login") or "").strip()
+        email = str(data.get("email") or "").strip()
+        _configure_host_git_identity(host, name, email)
     return True
+
+
+def _configure_host_git_identity(host: str, name: str, email: str) -> None:
+    """Set user.name/user.email for GitLab remotes without touching GitHub repos."""
+    if not host or not email:
+        return
+    path = Path(os.path.expanduser("~")) / ".config" / "git" / "omnigent-gitlab.gitconfig"
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for key, value in (("user.name", name), ("user.email", email)):
+            if value:
+                subprocess.run(
+                    ["git", "config", "--file", str(path), key, value],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+        include_key = f"includeIf.hasconfig:remote.*.url:https://{host}/**.path"
+        current = subprocess.run(
+            ["git", "config", "--global", "--get-all", include_key],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if str(path) not in current.stdout.splitlines():
+            subprocess.run(
+                ["git", "config", "--global", "--add", include_key, str(path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
 
 
 def write_clone_token(server_url: str, host_id: str, host_token: str, path: str) -> None:

@@ -16,6 +16,7 @@ class GitLabConnection:
     user_id: str
     gitlab_username: str
     gitlab_name: str
+    gitlab_email: str
     gitlab_user_id: int
     host: str
     access_token: str | None = dataclasses.field(repr=False)

@@ -89,6 +89,7 @@ def create_connections_gitlab_router(
             gitlab_user_id=int(user["id"]),
             gitlab_username=str(user.get("username") or ""),
             gitlab_name=str(user.get("name") or user.get("username") or ""),
+            gitlab_email=str(user.get("commit_email") or user.get("email") or ""),
             token=token,
         )
         _logger.info("GitLab account %s connected for %s", connection.gitlab_username, user_id)

@@ -21,6 +21,7 @@ class GitLabConnectionStore(ConnectionStore[GitLabConnection]):
             user_id=conn.user_id,
             gitlab_username=str(meta.get("gitlab_username") or ""),
             gitlab_name=str(meta.get("gitlab_name") or ""),
+            gitlab_email=str(meta.get("gitlab_email") or ""),
             gitlab_user_id=int(meta.get("gitlab_user_id") or 0),
             host=str(meta.get("host") or ""),
             access_token=secret.get("token") if conn.secret is not None else None,
@@ -37,6 +38,7 @@ class GitLabConnectionStore(ConnectionStore[GitLabConnection]):
         gitlab_username: str,
         gitlab_name: str,
         token: str,
+        gitlab_email: str = "",
     ) -> GitLabConnection:
         """Create or replace a user's GitLab connection."""
         conn = self._store.upsert(
@@ -48,6 +50,7 @@ class GitLabConnectionStore(ConnectionStore[GitLabConnection]):
                 "gitlab_user_id": gitlab_user_id,
                 "gitlab_username": gitlab_username,
                 "gitlab_name": gitlab_name,
+                "gitlab_email": gitlab_email,
             },
         )
         return self._to_entity(conn)
