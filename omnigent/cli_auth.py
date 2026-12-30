@@ -720,26 +720,50 @@ OMNIGENT_SLICE_KEY_HEADER = "X-Databricks-Omnigent-Slice-Key"
 # httpx request extension marking a deliberate unkeyed re-send; routing hooks keep it unkeyed.
 UNKEYED_REQUEST_EXTENSION = "omnigent_unkeyed"
 
-# Opaque extra request headers for dev/test: a JSON object of header name→value
-# in :data:`DATABRICKS_EXTRA_HEADERS_ENV_VAR`. Databricks deployments use it to
-# carry request-routing selector headers so a request pins to a specific server
-# instance/replica instead of the default one. Folded into
-# :func:`databricks_request_headers` below so it travels with every
+# Opaque extra request headers: a JSON object of header name→value in
+# :data:`EXTRA_HEADERS_ENV_VAR`. Proxy/auth front ends use it for service-token
+# headers; Databricks deployments carry request-routing selectors here. Folded
+# into :func:`databricks_request_headers` below so it travels with every
 # client→server connection built through that one helper — a per-call-site
-# bearer that skips this helper misses the selectors. Unset in prod.
+# bearer that skips this helper misses them.
+EXTRA_HEADERS_ENV_VAR = "OMNIGENT_EXTRA_HEADERS"
+# Legacy alias retained for existing Databricks deployments.
 DATABRICKS_EXTRA_HEADERS_ENV_VAR = "OMNIGENT_DATABRICKS_EXTRA_HEADERS"
 
+# Headers the transport/auth layer owns. Extra headers cannot replace them:
+# accidentally setting Authorization/Cookie/Host or WebSocket fields breaks
+# auth or the tunnel handshake.
+_RESERVED_EXTRA_HEADERS = frozenset(
+    {
+        "authorization",
+        "connection",
+        "content-length",
+        "cookie",
+        "host",
+        "proxy-authorization",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "user-agent",
+    }
+)
 
-def _databricks_extra_headers() -> dict[str, str]:
-    """Return the opaque extra request headers when configured, else ``{}``.
 
-    Reads :data:`DATABRICKS_EXTRA_HEADERS_ENV_VAR`, a JSON object of header
+def extra_request_headers() -> dict[str, str]:
+    """Return the configured extra request headers, else ``{}``.
+
+    Reads :data:`EXTRA_HEADERS_ENV_VAR`, falling back to the legacy
+    :data:`DATABRICKS_EXTRA_HEADERS_ENV_VAR`, a JSON object of header
     name→value. Missing or malformed (unset, not JSON, or not an object) →
-    ``{}``, so production and local runs are unaffected.
+    ``{}``, so production and local runs are unaffected. Reserved transport and
+    auth headers are dropped so a stray value cannot break request identity.
 
     :returns: A header dict parsed from the env var, or an empty dict.
     """
-    raw = os.environ.get(DATABRICKS_EXTRA_HEADERS_ENV_VAR, "").strip()
+    raw = os.environ.get(EXTRA_HEADERS_ENV_VAR, "").strip()
+    if not raw:
+        raw = os.environ.get(DATABRICKS_EXTRA_HEADERS_ENV_VAR, "").strip()
     if not raw:
         return {}
     try:
@@ -748,7 +772,12 @@ def _databricks_extra_headers() -> dict[str, str]:
         return {}
     if not isinstance(parsed, dict):
         return {}
-    return {str(key): str(value) for key, value in parsed.items()}
+    return {
+        str(key): str(value)
+        for key, value in parsed.items()
+        if str(key).lower() not in _RESERVED_EXTRA_HEADERS
+        and not str(key).lower().startswith("sec-websocket-")
+    }
 
 
 _PROJECT_ROUTES = tuple(
@@ -798,10 +827,9 @@ def databricks_request_headers(
     telemetry is opted out of), so a server-side emitter can attribute an event
     to the machine that produced it without a lookup.
 
-    Also folds in any opaque dev/test headers from
-    :data:`DATABRICKS_EXTRA_HEADERS_ENV_VAR` (request-routing selectors set by
-    some Databricks deployments) so every chokepoint that builds headers through
-    this one helper carries them when set.
+    Also folds in any opaque extra request headers from
+    :data:`EXTRA_HEADERS_ENV_VAR` (or the legacy Databricks alias) so every
+    chokepoint that builds headers through this one helper carries them when set.
 
     :param server_url: The server URL, e.g.
         ``"https://example.databricks.com/api/2.0/omnigent"``.
@@ -872,9 +900,9 @@ def databricks_request_headers(
     # Setting "0" disables the routing header for either deployment.
     if host_id and host_routing and slice_key_setting != "0":
         headers[OMNIGENT_SLICE_KEY_HEADER] = host_id
-    # Opaque dev/test extra headers (request-routing selectors); no-op in prod
-    # (env unset).
-    headers.update(_databricks_extra_headers())
+    # Opaque extra request headers (proxy/auth or request-routing selectors);
+    # no-op when the env vars are unset.
+    headers.update(extra_request_headers())
     # The component UA wins over a configured User-Agent in any casing, as on the
     # WebSocket handshake, so exactly one identity is sent.
     headers["User-Agent"] = pop_client_user_agent(headers)
