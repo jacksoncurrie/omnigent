@@ -5405,6 +5405,26 @@ def server(
 
             github_store = GithubConnectionStore(db_uri, cipher)
 
+    # GitLab self-hosted PAT integration (per-user "Connect GitLab"). Enabled
+    # when GITLAB_HOST (or OMNIGENT_GITLAB_HOST) is configured.
+    from omnigent.server.gitlab_app import GitLabConfig
+
+    gitlab_config = GitLabConfig.from_env()
+    gitlab_store = None
+    if gitlab_config is not None:
+        from omnigent.stores.credential_store import build_secret_cipher
+
+        gl_cipher = build_secret_cipher()
+        if gl_cipher is None:
+            logging.getLogger(__name__).error(
+                "GitLab integration is configured but disabled: set the credential "
+                "store's encryption key to enable it."
+            )
+        else:
+            from omnigent.connections.gitlab import GitLabConnectionStore
+
+            gitlab_store = GitLabConnectionStore(db_uri, gl_cipher)
+
     # Databricks Connect (per-user OAuth U2M). Shares the credential store's
     # cipher; inert unless OMNIGENT_DATABRICKS_CLIENT_ID/_SECRET are set.
     from omnigent.server.databricks_app import DatabricksConfig
@@ -5509,6 +5529,8 @@ def server(
         sandbox_config=sandbox_config,
         github_config=github_config,
         github_store=github_store,
+        gitlab_config=gitlab_config,
+        gitlab_store=gitlab_store,
         mcp_registry=mcp_registry,
         databricks_config=databricks_config,
         databricks_store=databricks_store,
