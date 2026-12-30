@@ -41,4 +41,28 @@ export const DATABRICKS_CONNECTION_ENTRY = settingsEntry({
   },
 });
 
-export const INTEGRATION_SETTINGS = [GITHUB_CONNECTION_ENTRY, DATABRICKS_CONNECTION_ENTRY] as const;
+export const GITLAB_CONNECTION_ENTRY = settingsEntry({
+  id: "gitlab-connection",
+  available: (availability) => availability.integrationProviders.gitlab === true,
+  section: "integrations",
+  label: "GitLab",
+  description:
+    "Connect GitLab with a personal access token to use your git and glab credentials and view merge requests in new sandboxes.",
+  keywords: ["gitlab", "glab", "merge requests", "credentials", "sandbox", "token", "connect"],
+  parts: {
+    token: "GitLab personal access token",
+    connect: "Connect GitLab",
+    disconnect: "Disconnect",
+  },
+  presence: {
+    token: { states: ["not connected"] },
+    connect: { states: ["not connected"] },
+    disconnect: { states: ["connected"] },
+  },
+});
+
+export const INTEGRATION_SETTINGS = [
+  GITHUB_CONNECTION_ENTRY,
+  GITLAB_CONNECTION_ENTRY,
+  DATABRICKS_CONNECTION_ENTRY,
+] as const;

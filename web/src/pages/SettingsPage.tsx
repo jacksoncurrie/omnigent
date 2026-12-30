@@ -165,6 +165,7 @@ import {
 import {
   DATABRICKS_CONNECTION_ENTRY,
   GITHUB_CONNECTION_ENTRY,
+  GITLAB_CONNECTION_ENTRY,
 } from "@/pages/settings/search/catalog/integrations";
 import { SessionTitleInstructionsControl } from "@/components/SessionTitleInstructionsControl";
 import { McpRegistryConnections } from "@/components/McpRegistry";
@@ -209,6 +210,12 @@ import {
   fetchDatabricksStatus,
   type DatabricksConnectionStatus,
 } from "@/lib/databricksIntegration";
+import {
+  connectGitlab,
+  disconnectGitlab,
+  fetchGitlabStatus,
+  type GitlabConnectionStatus,
+} from "@/lib/gitlabIntegration";
 import {
   getCurrentIsAdmin,
   getCurrentUserId,
@@ -1778,6 +1785,7 @@ function GithubMark({ className }: { className?: string }) {
  */
 const CONNECTION_PANELS: Record<string, ComponentType> = {
   github: GithubIntegrationControl,
+  gitlab: GitLabIntegrationControl,
   databricks: DatabricksIntegrationControl,
 };
 
@@ -1997,6 +2005,143 @@ function DeleteWorktreesOnArchiveControl() {
         className="mt-0.5 shrink-0"
         componentId="settings.git.delete_worktrees_on_archive"
       />
+    </SettingsItem>
+  );
+}
+
+/**
+ * Connect / disconnect a self-hosted GitLab account with a personal access
+ * token. The token is validated against the GitLab API and stored encrypted;
+ * new sandboxes receive it as ``GITLAB_TOKEN`` for git, glab, and MR listing.
+ */
+function GitLabIntegrationControl() {
+  const [status, setStatus] = useState<GitlabConnectionStatus | null | "loading">("loading");
+  const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState("");
+  const [notice, setNotice] = useState<"connected" | "error" | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setStatus(await fetchGitlabStatus());
+    } catch {
+      setStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const onDisconnect = useCallback(async () => {
+    setBusy(true);
+    try {
+      await disconnectGitlab();
+      setNotice(null);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }, [refresh]);
+
+  const onConnect = useCallback(async () => {
+    if (token.trim() === "") return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await connectGitlab(token.trim());
+      setToken("");
+      setNotice("connected");
+      await refresh();
+    } catch {
+      setNotice("error");
+    } finally {
+      setBusy(false);
+    }
+  }, [refresh, token]);
+
+  if (status !== "loading" && status !== null && !status.enabled) {
+    return null;
+  }
+  if (status === "loading" || status === null) {
+    return (
+      <SettingsItem entry={GITLAB_CONNECTION_ENTRY}>
+        <SettingsEntryLabel entry={GITLAB_CONNECTION_ENTRY} labelClassName="text-sm" />
+        <p className="text-sm text-muted-foreground">
+          {status === "loading" ? "Checking…" : "GitLab status is unavailable."}
+        </p>
+      </SettingsItem>
+    );
+  }
+
+  return (
+    <SettingsItem entry={GITLAB_CONNECTION_ENTRY} className="flex flex-col gap-4">
+      {notice === "connected" && (
+        <div
+          role="status"
+          className="rounded-md border border-success/40 bg-success/10 px-3 py-2 text-sm"
+        >
+          GitLab account connected.
+        </div>
+      )}
+      {notice === "error" && (
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          Couldn't connect your GitLab account. Check the token and try again.
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <SettingsEntryLabel
+          entry={GITLAB_CONNECTION_ENTRY}
+          labelClassName="text-sm"
+          className="flex-1"
+          description={
+            status.connected && status.username
+              ? `Connected as @${status.username}${status.host ? ` on ${status.host}` : ""}. New sandboxes use your GitLab token for git, glab, and merge requests.`
+              : GITLAB_CONNECTION_ENTRY.description
+          }
+        />
+        <div className="flex shrink-0 items-center gap-2">
+          {status.connected ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9"
+              {...settingsControlProps(GITLAB_CONNECTION_ENTRY, "disconnect")}
+              disabled={busy}
+              data-testid="gitlab-disconnect"
+              onClick={() => void onDisconnect()}
+            >
+              Disconnect
+            </Button>
+          ) : (
+            <>
+              <Input
+                {...settingsControlProps(GITLAB_CONNECTION_ENTRY, "token")}
+                type="password"
+                placeholder="Personal access token"
+                autoComplete="off"
+                className="h-9 w-64"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                data-testid="gitlab-token"
+              />
+              <Button
+                size="sm"
+                className="h-9"
+                {...settingsControlProps(GITLAB_CONNECTION_ENTRY, "connect")}
+                disabled={busy || token.trim() === ""}
+                data-testid="gitlab-connect"
+                onClick={() => void onConnect()}
+              >
+                Connect GitLab
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
     </SettingsItem>
   );
 }
