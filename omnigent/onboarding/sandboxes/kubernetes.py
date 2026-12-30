@@ -511,6 +511,10 @@ def _render_workspace_prep_command(
             f"'--host-token',os.environ[{HOST_TOKEN_ENV_VAR!r}],*sys.argv[1:]]))"
         )
         helper = f"!python3 -Ic {shlex.quote(helper_source)}"
+        gitlab_wire = (
+            "import os,sys; from omnigent.git_credential_gitlab import write_clone_token; "
+            f"write_clone_token({server_url!r},{host_id!r},os.environ.get({HOST_TOKEN_ENV_VAR!r},''),sys.argv[1])"
+        )
         helper_key = "credential.https://github.com.helper"
         expected_helpers = ["", helper]
         wire = (
@@ -559,6 +563,13 @@ def _render_workspace_prep_command(
             "  else\n"
             '    exit "$wire_rc"\n'
             "  fi\n"
+            "  gitlab_token_file=$(mktemp)\n"
+            f'  PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1 PYTHONPATH= python3 -Ic {shlex.quote(gitlab_wire)} "$gitlab_token_file" || true\n'
+            '  if [ -s "$gitlab_token_file" ]; then\n'
+            '    GITLAB_TOKEN=$(cat -- "$gitlab_token_file")\n'
+            '    export GITLAB_TOKEN\n'
+            "  fi\n"
+            '  rm -f -- "$gitlab_token_file"\n'
             "}\n"
         )
         # Replacing an empty reserved directory is atomic; a writer that adds
