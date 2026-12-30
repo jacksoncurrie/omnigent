@@ -8019,6 +8019,7 @@ def _serve_host_until_exit(
     # holds the launch token, so no launcher injects anything provider-specific.
     # All of it is best-effort and a no-op outside a managed sandbox.
     from omnigent.git_credential_github import begin_host_github_setup, start_host_gh_refresh
+    from omnigent.git_credential_gitlab import configure_host_gitlab
     from omnigent.host.databricks_credential import configure_host_databricks
 
     # Overlaps the zygote's runner-graph import with the broker round trips below.
@@ -8035,6 +8036,7 @@ def _serve_host_until_exit(
     # gh reads a static hosts.yml, so a thread re-writes it before the token
     # expires (~8h). It runs even when the startup write failed.
     start_host_gh_refresh(server_url, identity.host_id)
+    configure_host_gitlab(server_url, identity.host_id)
 
     _generate_ucode_configs()
 

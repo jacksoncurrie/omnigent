@@ -212,6 +212,7 @@ FROM node:${NODE_VERSION}-slim AS node-runtime
 #     never reference it.
 FROM python:${PYTHON_VERSION}-slim AS host-base
 ARG NPM_CONFIG_REGISTRY=
+ARG GLAB_VERSION=1.141.0
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 # IS_SANDBOX: devcontainer-convention flag consulted by Claude Code —
@@ -232,6 +233,18 @@ RUN apt-get update \
       git tmux procps lsof bubblewrap curl ca-certificates unzip bzip2 \
       iproute2 nftables \
  && rm -rf /var/lib/apt/lists/*
+
+RUN arch="$(dpkg --print-architecture)" \
+ && case "$arch" in \
+      amd64) sha256="0147da1669cc0833533cc31d444294a9cac14577637eb181a327383c7a063893" ;; \
+      arm64) sha256="0ecd71faac5a744fbf0abd35224d2bda3a008f6211effd7190020c1f461d0e5e" ;; \
+      *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/glab.tar.gz "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${arch}.tar.gz" \
+ && echo "${sha256}  /tmp/glab.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/glab.tar.gz -C /tmp bin/glab \
+ && install -m 0755 /tmp/bin/glab /usr/local/bin/glab \
+ && rm -rf /tmp/glab.tar.gz /tmp/bin
 
 # OpenShell-required non-root user (see the header note). UID/GID in the high
 # range per OpenShell's bring-your-own-container guidance, so that without
