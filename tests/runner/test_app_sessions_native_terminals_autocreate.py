@@ -1020,6 +1020,26 @@ async def test_auto_create_pi_terminal_cli_version_at_floor_or_unknown_proceeds(
     assert "-a" not in captured["spec"].args
 
 
+@pytest.mark.asyncio
+async def test_auto_create_pi_terminal_approves_inside_managed_sandbox(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = _pi_launch_test_stubs(tmp_path, monkeypatch, (0, 83, 0))
+    monkeypatch.setattr(
+        "omnigent.runner.native.orchestration.in_managed_sandbox", lambda: True
+    )
+
+    await _auto_create_pi_terminal(
+        _PI_SESSION_ID,
+        captured["registry"],  # type: ignore[arg-type]
+        lambda _sid, _evt: None,
+        server_client=NullServerClient(),  # type: ignore[arg-type]
+    )
+
+    assert "--approve" in captured["spec"].args
+
+
 @pytest.mark.parametrize(
     ("user_args", "mode", "expected_appends"),
     [

@@ -82,6 +82,7 @@ from omnigent.host.harness_startup import (
     env_wrapper_command,
     env_wrapper_environment,
 )
+from omnigent.host.identity_env import in_managed_sandbox
 from omnigent.inference_config import ModelNotAllowedError
 from omnigent.inner._subprocess_lifecycle import to_thread_joined
 from omnigent.inner.terminal import build_terminal_os_env_spec, terminal_pane_environment
@@ -3171,6 +3172,7 @@ async def _auto_create_pi_terminal(
     )
     pi_command = resolve_pi_executable()
     from omnigent.harnesses.pi_native.main import (
+        PI_APPROVE_MIN_VERSION,
         check_pi_cli_version_floor,
         pi_version,
     )
@@ -3298,6 +3300,14 @@ async def _auto_create_pi_terminal(
         skill_dirs=_pi_native_session_skill_dirs(session_id, pi_spec),
     )
     pi_args.extend(provider_args)
+    # A managed sandbox is disposable; skip Pi's per-repo project-trust prompt.
+    if (
+        in_managed_sandbox()
+        and pi_cli_version is not None
+        and pi_cli_version >= PI_APPROVE_MIN_VERSION
+        and not {"--approve", "-a", "--no-approve"}.intersection(pi_args)
+    ):
+        pi_args.append("--approve")
     from omnigent.harnesses.pi_native.auth_command import AUTH_DIR_ENV, refresh_model_auth
 
     model_auth_dir = Path(pi_env[AUTH_DIR_ENV]) if AUTH_DIR_ENV in pi_env else None
