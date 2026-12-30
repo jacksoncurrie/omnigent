@@ -446,6 +446,24 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
 
             github_store = GithubConnectionStore(database_url, cipher)
 
+    from omnigent.server.gitlab_app import GitLabConfig
+
+    gitlab_config = GitLabConfig.from_env()
+    gitlab_store = None
+    if gitlab_config is not None:
+        from omnigent.stores.credential_store import build_secret_cipher
+
+        gl_cipher = build_secret_cipher()
+        if gl_cipher is None:
+            logger.error(
+                "GitLab integration is configured but disabled: set the credential "
+                "store's encryption key to enable it."
+            )
+        else:
+            from omnigent.connections.gitlab import GitLabConnectionStore
+
+            gitlab_store = GitLabConnectionStore(database_url, gl_cipher)
+
     from omnigent.server.databricks_app import DatabricksConfig
 
     databricks_config = DatabricksConfig.from_env()
@@ -495,6 +513,8 @@ def build_app(resolved_config: _ResolvedConfig | None = None) -> _BuiltApp:
         server_config=cfg,
         github_config=github_config,
         github_store=github_store,
+        gitlab_config=gitlab_config,
+        gitlab_store=gitlab_store,
         mcp_registry=mcp_registry,
         databricks_config=databricks_config,
         databricks_store=databricks_store,
