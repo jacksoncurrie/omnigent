@@ -675,6 +675,48 @@ def test_databricks_request_headers_folds_extra_headers(token_dir, monkeypatch) 
     }
 
 
+def test_databricks_request_headers_folds_generic_extra_headers(token_dir, monkeypatch) -> None:
+    from omnigent.cli_auth import databricks_request_headers
+
+    monkeypatch.delenv("OMNIGENT_EXTRA_HEADERS", raising=False)
+    monkeypatch.delenv("OMNIGENT_DATABRICKS_EXTRA_HEADERS", raising=False)
+    monkeypatch.setenv(
+        "OMNIGENT_EXTRA_HEADERS",
+        '{"CF-Access-Client-Id":"cf-id","CF-Access-Client-Secret":"cf-secret"}',
+    )
+    headers = databricks_request_headers("https://other.example.com")
+    assert headers["CF-Access-Client-Id"] == "cf-id"
+    assert headers["CF-Access-Client-Secret"] == "cf-secret"
+
+    # The generic variable wins when both are set.
+    monkeypatch.setenv("OMNIGENT_DATABRICKS_EXTRA_HEADERS", '{"x-legacy":"legacy"}')
+    headers = databricks_request_headers("https://other.example.com")
+    assert "x-legacy" not in headers
+
+    # The legacy Databricks alias still works when the generic var is unset.
+    monkeypatch.delenv("OMNIGENT_EXTRA_HEADERS")
+    headers = databricks_request_headers("https://other.example.com")
+    assert headers["x-legacy"] == "legacy"
+
+
+def test_databricks_request_headers_drops_reserved_extra_headers(token_dir, monkeypatch) -> None:
+    from omnigent.cli_auth import databricks_request_headers
+
+    monkeypatch.delenv("OMNIGENT_DATABRICKS_EXTRA_HEADERS", raising=False)
+    monkeypatch.setenv(
+        "OMNIGENT_EXTRA_HEADERS",
+        '{"Authorization":"Bearer evil","Cookie":"a=b","Host":"evil","'
+        'User-Agent":"evil","Connection":"close","Upgrade":"websocket",'
+        '"Sec-WebSocket-Key":"x","X-Trace":"ok"}',
+    )
+    headers = databricks_request_headers("https://other.example.com", bearer_token="tok")
+    assert headers["Authorization"] == "Bearer tok"
+    assert headers["User-Agent"].startswith("omnigent-")
+    assert headers["X-Trace"] == "ok"
+    for reserved in ("Cookie", "Host", "Connection", "Upgrade", "Sec-WebSocket-Key"):
+        assert reserved not in headers
+
+
 @pytest.mark.parametrize("ua_key", ["User-Agent", "user-agent", "USER-AGENT"])
 async def test_extra_user_agent_never_replaces_component_identity(
     ua_key: str, monkeypatch: pytest.MonkeyPatch

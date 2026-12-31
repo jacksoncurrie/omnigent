@@ -2437,10 +2437,11 @@ def _enforce_wrapper_guard() -> None:
 
 
 def _client_identity_headers() -> dict[str, str]:
-    """Return the User-Agent naming this CLI, for ad-hoc requests to the server."""
+    """Return the CLI identity headers plus configured extra request headers."""
+    from omnigent.cli_auth import extra_request_headers
     from omnigent.telemetry.request_headers import client_identity_headers
 
-    return client_identity_headers()
+    return {**client_identity_headers(), **extra_request_headers()}
 
 
 @capture_cli_entry
